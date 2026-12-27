@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>workers</title>
+  <style>
+    :root {
+      --bg-primary: var(--color-background-primary, #ffffff);
+      --bg-secondary: var(--color-background-secondary, #f6f7f9);
+      --bg-tertiary: var(--color-background-tertiary, #eef0f4);
+      --text-primary: var(--color-text-primary, #17191c);
+      --text-secondary: var(--color-text-secondary, #5a616c);
+      --text-tertiary: var(--color-text-tertiary, #848c98);
+      --border-primary: var(--color-border-primary, #e2e5ea);
+      --border-secondary: var(--color-border-secondary, #eceff3);
+      --ok-bg: var(--color-background-success, rgba(22, 163, 74, 0.12));
+      --ok-fg: var(--color-text-success, #15803d);
+      --err-bg: var(--color-background-danger, rgba(220, 38, 38, 0.12));
+      --err-fg: var(--color-text-danger, #dc2626);
+      --warn-bg: var(--color-background-warning, rgba(217, 119, 6, 0.14));
+      --warn-fg: var(--color-text-warning, #b45309);
+      --info-bg: var(--color-background-info, rgba(37, 99, 235, 0.11));
+      --info-fg: var(--color-text-info, #1d4ed8);
+      --font-ui: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.5;
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100%;
+    }
+
+    /* Top bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-primary);
+      background: var(--bg-primary);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .summary-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .pill-running { background: var(--ok-bg); color: var(--ok-fg); }
+    .pill-error { background: var(--err-bg); color: var(--err-fg); }
+    .pill-muted { background: var(--bg-tertiary); color: var(--text-secondary); }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .dot-pulse {
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.82); }
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--bg-tertiary); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-danger {
+      border-color: transparent;
+      background: var(--err-bg);
+      color: var(--err-fg);
+    }
+    .btn-danger:hover { filter: brightness(0.95); }
+
+    .btn-sm { padding: 3px 8px; font-size: 11.5px; }
+
+    /* Main split layout */
+    .main {
+      display: grid;
+      grid-template-columns: minmax(250px, 320px) 1fr;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    @media (max-width: 720px) {
+      .main {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(150px, 38%) 1fr;
+      }
+      .list-pane {
+        border-right: none !important;
+        border-bottom: 1px solid var(--border-primary);
+      }
+    }
+
+    .list-pane {
+      border-right: 1px solid var(--border-primary);
+      background: var(--bg-secondary);
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .worker-card {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-primary);
+      background: var(--bg-primary);
+      cursor: pointer;
+      transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .worker-card:hover {
+      border-color: var(--text-tertiary);
+    }
+
+    .worker-card.selected {
+      border-color: var(--ok-fg);
+      box-shadow: 0 0 0 1px var(--ok-fg);
+    }
+
+    .worker-card.selected.is-error {
+      border-color: var(--err-fg);
+      box-shadow: 0 0 0 1px var(--err-fg);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text-primary);
+      word-break: break-word;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .card-dir {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-tertiary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .card-step {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      background: var(--bg-secondary);
+      padding: 4px 7px;
+      border-radius: 5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Detail pane */
+    .detail-pane {
+      overflow-y: auto;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .detail-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .detail-title {
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.35;
+      margin-bottom: 6px;
+      word-break: break-word;
+    }
+
+    .badge-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px 14px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-secondary);
+    }
+
+    .meta-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .meta-label {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .meta-value {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .banner {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      border: 1px solid transparent;
+    }
+
+    .banner-step {
+      background: var(--info-bg);
+      color: var(--text-primary);
+      border-color: var(--border-primary);
+    }
+
+    .banner-error {
+      background: var(--err-bg);
+      color: var(--err-fg);
+      white-space: pre-wrap;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      word-break: break-word;
+    }
+
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.02em;
+    }
+
+    .prompt-box {
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+
+    .events-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      max-height: 280px;
+      overflow-y: auto;
+    }
+
+    .event-row {
+      display: grid;
+      grid-template-columns: 60px 1fr;
+      gap: 8px;
+      font-size: 12px;
+      align-items: baseline;
+    }
+
+    .event-time {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+
+    .event-text {
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .event-row.kind-error .event-text { color: var(--err-fg); }
+    .event-row.kind-warn .event-text { color: var(--warn-fg); }
+    .event-row.kind-command .event-text { font-family: var(--font-mono); font-size: 11.5px; }
+
+    /* Empty state */
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px 24px;
+      gap: 10px;
+      color: var(--text-secondary);
+    }
+
+    .empty-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .empty-desc {
+      max-width: 380px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      padding: 7px 12px;
+      border-radius: 7px;
+      background: var(--text-primary);
+      color: var(--bg-primary);
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease;
+    }
+
+    .toast.show { opacity: 0.92; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <g fill="#064E3B" stroke="#064E3B" stroke-width="9" stroke-linejoin="round">
+            <circle cx="40" cy="42" r="19"/><circle cx="88" cy="42" r="19"/><ellipse cx="64" cy="72" rx="45" ry="33"/>
+          </g>
+          <g fill="#22C55E">
+            <circle cx="40" cy="42" r="19"/><circle cx="88" cy="42" r="19"/><ellipse cx="64" cy="72" rx="45" ry="33"/>
+          </g>
+          <circle cx="40" cy="42" r="11" fill="#fff"/><circle cx="88" cy="42" r="11" fill="#fff"/>
+          <circle cx="41.5" cy="42" r="5.5" fill="#0F172A"/><circle cx="86.5" cy="42" r="5.5" fill="#0F172A"/>
+          <path d="M 44 79 Q 64 91 84 79" fill="none" stroke="#064E3B" stroke-width="4.5" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-title">workers</span>
+        <div class="summary-pills" id="summaryPills"></div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-danger" id="clearFailedBtn" style="display:none">清除异常</button>
+        <button class="btn" id="refreshBtn">刷新</button>
+      </div>
+    </header>
+
+    <div id="contentRoot" style="display:flex; flex:1; min-height:0; overflow:hidden;"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script type="module">
+/*__MCP_EXT_APPS_SDK__*/
+  </script>
+  <script type="module">
+    const {
+      App,
+      applyDocumentTheme,
+      applyHostStyleVariables,
+      applyHostFonts,
+    } = globalThis.__MCP_EXT_APPS__;
+
+    const state = {
+      workers: [],
+      summary: { total: 0, running: 0, failed: 0, interrupted: 0 },
+      selectedTaskId: null,
+      renderedTaskId: null,
+      lastRenderSignature: null,
+      loading: false,
+      inFlight: false,
+    };
+
+    const summaryPillsEl = document.getElementById("summaryPills");
+    const contentRootEl = document.getElementById("contentRoot");
+    const refreshBtn = document.getElementById("refreshBtn");
+    const clearFailedBtn = document.getElementById("clearFailedBtn");
+    const toastEl = document.getElementById("toast");
+
+    let toastTimer = null;
+    function showToast(msg) {
+      if (!msg) return;
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatElapsed(startedAt, endedAt) {
+      if (!startedAt) return "-";
+      const startMs = Date.parse(startedAt);
+      if (Number.isNaN(startMs)) return "-";
+      const endMs = endedAt ? Date.parse(endedAt) : Date.now();
+      const totalSec = Math.max(0, Math.floor((endMs - startMs) / 1000));
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+    }
+
+    function formatClock(iso) {
+      if (!iso) return "-";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return d.toLocaleTimeString([], { hour12: false });
+    }
+
+    function statusMeta(status) {
+      if (status === "running") {
+        return { label: "运行中", cls: "pill-running", pulse: true, isError: false };
+      }
+      if (status === "failed") {
+        return { label: "执行失败", cls: "pill-error", pulse: false, isError: true };
+      }
+      return { label: "异常中断", cls: "pill-error", pulse: false, isError: true };
+    }
+
+    function shortDir(path) {
+      if (!path) return "-";
+      const parts = path.replace(/\\/g, "/").replace(/\/+$/, "").split("/");
+      return parts.slice(-2).join("/");
+    }
+
+    function applySnapshot(data) {
+      if (!data || typeof data !== "object") return;
+      const nextWorkers = Array.isArray(data.workers) ? data.workers : [];
+      const nextSummary = data.summary || {
+        total: nextWorkers.length,
+        running: nextWorkers.filter((w) => w.status === "running").length,
+        failed: nextWorkers.filter((w) => w.status === "failed").length,
+        interrupted: nextWorkers.filter((w) => w.status === "interrupted").length,
+      };
+      if (data.notice) showToast(data.notice);
+
+      let nextSelected = state.selectedTaskId;
+      if (nextWorkers.length === 0) {
+        nextSelected = null;
+      } else if (!nextWorkers.some((w) => w.taskId === nextSelected)) {
+        nextSelected = nextWorkers[0].taskId;
+      }
+
+      const nextSig = JSON.stringify({ workers: nextWorkers, selected: nextSelected });
+      if (nextSig === state.lastRenderSignature) {
+        return;
+      }
+
+      state.workers = nextWorkers;
+      state.summary = nextSummary;
+      state.selectedTaskId = nextSelected;
+      state.lastRenderSignature = nextSig;
+      render();
+    }
+
+    function buildListHtml(selectedId) {
+      return state.workers
+        .map((w) => {
+          const st = statusMeta(w.status);
+          const selCls = w.taskId === selectedId ? "selected" : "";
+          const errCls = st.isError ? "is-error" : "";
+          return `
+            <div class="worker-card ${selCls} ${errCls}" data-task-id="${escapeHtml(w.taskId)}">
+              <div class="card-top">
+                <div class="card-title">${escapeHtml(w.title)}</div>
+                <span class="pill ${st.cls}">
+                  <span class="dot ${st.pulse ? "dot-pulse" : ""}"></span>${st.label}
+                </span>
+              </div>
+              <div class="card-meta">
+                <span class="card-dir" title="${escapeHtml(w.workDir)}">${escapeHtml(shortDir(w.workDir))}</span>
+                <span data-elapsed-for="${escapeHtml(w.taskId)}">${formatElapsed(w.startedAt, w.endedAt)}</span>
+              </div>
+              ${w.currentStep ? `<div class="card-step" title="${escapeHtml(w.currentStep)}">${escapeHtml(w.currentStep)}</div>` : ""}
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function buildEventsHtml(events) {
+      return (events || []).length
+        ? [...events]
+            .reverse()
+            .map(
+              (ev) => `
+              <div class="event-row kind-${escapeHtml(ev.kind || "info")}">
+                <span class="event-time">${escapeHtml(ev.time || "")}</span>
+                <span class="event-text">${escapeHtml(ev.summary || "")}</span>
+              </div>
+            `
+            )
+            .join("")
+        : `<div style="color:var(--text-tertiary);font-size:12px;">暂无事件记录</div>`;
+    }
+
+    function buildDetailBadgesHtml(selected) {
+      const st = statusMeta(selected.status);
+      return `
+        <span class="pill ${st.cls}">
+          <span class="dot ${st.pulse ? "dot-pulse" : ""}"></span>${st.label}
+        </span>
+        <span class="pill pill-muted">${escapeHtml(selected.sandbox || selected.mode)}</span>
+        ${selected.isResume ? `<span class="pill pill-muted">续聊返工</span>` : `<span class="pill pill-muted">新任务</span>`}
+        <span class="pill pill-muted">profile: ${escapeHtml(selected.profile)}</span>
+      `;
+    }
+
+    function buildActionBtnHtml(selected) {
+      return selected.status === "running"
+        ? `<button class="btn btn-danger btn-sm" id="stopTaskBtn" data-id="${escapeHtml(selected.taskId)}">终止任务</button>`
+        : `<button class="btn btn-danger btn-sm" id="dismissTaskBtn" data-id="${escapeHtml(selected.taskId)}">清除记录</button>`;
+    }
+
+    function bindListClicks(listPane) {
+      listPane.querySelectorAll(".worker-card").forEach((el) => {
+        el.addEventListener("click", () => {
+          const nextId = el.getAttribute("data-task-id");
+          if (nextId === state.selectedTaskId) return;
+          state.selectedTaskId = nextId;
+          state.lastRenderSignature = JSON.stringify({ workers: state.workers, selected: state.selectedTaskId });
+          render();
+        });
+      });
+    }
+
+    function bindActionButtons() {
+      const dismissBtn = document.getElementById("dismissTaskBtn");
+      if (dismissBtn) {
+        dismissBtn.addEventListener("click", async () => {
+          const id = dismissBtn.getAttribute("data-id");
+          dismissBtn.disabled = true;
+          await callTool("app_dismiss_worker", { taskId: id });
+        });
+      }
+
+      const stopBtn = document.getElementById("stopTaskBtn");
+      if (stopBtn) {
+        stopBtn.addEventListener("click", async () => {
+          const id = stopBtn.getAttribute("data-id");
+          stopBtn.disabled = true;
+          await callTool("app_stop_worker", { taskId: id });
+        });
+      }
+    }
+
+    function render() {
+      const { running, failed, interrupted } = state.summary;
+      const errTotal = (failed || 0) + (interrupted || 0);
+
+      const pills = [];
+      if (running > 0) {
+        pills.push(`<span class="pill pill-running"><span class="dot dot-pulse"></span>运行中 ${running}</span>`);
+      }
+      if (errTotal > 0) {
+        pills.push(`<span class="pill pill-error"><span class="dot"></span>失败/中断 ${errTotal}</span>`);
+      }
+      if (running === 0 && errTotal === 0) {
+        pills.push(`<span class="pill pill-muted">空闲</span>`);
+      }
+      summaryPillsEl.innerHTML = pills.join("");
+      clearFailedBtn.style.display = errTotal > 0 ? "inline-flex" : "none";
+
+      if (state.workers.length === 0) {
+        state.renderedTaskId = null;
+        contentRootEl.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-title">当前没有活跃的 Codex 任务</div>
+            <div class="empty-desc">
+              分派给 Codex CLI 的任务会在这里实时展示执行状态与派发指令；正常完成的任务会自动隐藏，仅保留运行中及失败/异常中断的记录。
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const selected = state.workers.find((w) => w.taskId === state.selectedTaskId) || state.workers[0];
+      const existingListPane = contentRootEl.querySelector(".list-pane");
+      const prevListScroll = existingListPane ? existingListPane.scrollTop : 0;
+
+      // Incremental in-place update when staying on the same task:
+      // preserves detail pane scroll, prompt box scroll & text selection!
+      if (state.renderedTaskId === selected.taskId && contentRootEl.querySelector(".detail-pane")) {
+        if (existingListPane) {
+          existingListPane.innerHTML = buildListHtml(selected.taskId);
+          existingListPane.scrollTop = prevListScroll;
+          bindListClicks(existingListPane);
+        }
+
+        const badgeRow = document.getElementById("detailBadgeRow");
+        if (badgeRow) badgeRow.innerHTML = buildDetailBadgesHtml(selected);
+
+        const actionsSlot = document.getElementById("detailActionsSlot");
+        if (actionsSlot) {
+          actionsSlot.innerHTML = buildActionBtnHtml(selected);
+          bindActionButtons();
+        }
+
+        const sessionVal = document.getElementById("metaSessionVal");
+        if (sessionVal) {
+          sessionVal.textContent = selected.sessionId || "等待建立...";
+          sessionVal.title = selected.sessionId || "等待建立";
+        }
+
+        const pidVal = document.getElementById("metaPidVal");
+        if (pidVal) pidVal.textContent = selected.pid ? String(selected.pid) : "-";
+
+        const elapsedVal = document.getElementById("metaElapsedVal");
+        if (elapsedVal) {
+          elapsedVal.innerHTML = `${formatClock(selected.startedAt)} · <span data-elapsed-for="${escapeHtml(selected.taskId)}">${formatElapsed(selected.startedAt, selected.endedAt)}</span>`;
+        }
+
+        const stepBanner = document.getElementById("stepBannerSlot");
+        if (stepBanner) {
+          if (selected.currentStep) {
+            stepBanner.style.display = "block";
+            stepBanner.innerHTML = `<strong>当前状态：</strong>${escapeHtml(selected.currentStep)}`;
+          } else {
+            stepBanner.style.display = "none";
+            stepBanner.innerHTML = "";
+          }
+        }
+
+        const errBanner = document.getElementById("errorBannerSlot");
+        if (errBanner) {
+          if (selected.errorSummary) {
+            errBanner.style.display = "block";
+            errBanner.textContent = selected.errorSummary;
+          } else {
+            errBanner.style.display = "none";
+            errBanner.textContent = "";
+          }
+        }
+
+        const promptBox = document.getElementById("promptBox");
+        const nextPromptText = selected.prompt || "(无指令内容)";
+        if (promptBox && promptBox.textContent !== nextPromptText) {
+          const prevPromptScroll = promptBox.scrollTop;
+          promptBox.textContent = nextPromptText;
+          promptBox.scrollTop = prevPromptScroll;
+        }
+
+        const eventsList = document.getElementById("eventsList");
+        if (eventsList) {
+          const prevEventsScroll = eventsList.scrollTop;
+          eventsList.innerHTML = buildEventsHtml(selected.events);
+          eventsList.scrollTop = prevEventsScroll;
+        }
+        return;
+      }
+
+      // Full render when switching task or entering from empty state
+      state.renderedTaskId = selected.taskId;
+      contentRootEl.innerHTML = `
+        <div class="main">
+          <aside class="list-pane">${buildListHtml(selected.taskId)}</aside>
+          <section class="detail-pane">
+            <div class="detail-header">
+              <div style="min-width:0;flex:1;">
+                <div class="detail-title">${escapeHtml(selected.title)}</div>
+                <div class="badge-row" id="detailBadgeRow">${buildDetailBadgesHtml(selected)}</div>
+              </div>
+              <div class="actions" id="detailActionsSlot">${buildActionBtnHtml(selected)}</div>
+            </div>
+
+            <div class="meta-grid">
+              <div class="meta-item">
+                <span class="meta-label">工作目录</span>
+                <span class="meta-value" title="${escapeHtml(selected.workDir)}">${escapeHtml(selected.workDir || "-")}</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Session ID</span>
+                <span class="meta-value" id="metaSessionVal" title="${escapeHtml(selected.sessionId || "等待建立")}">${escapeHtml(selected.sessionId || "等待建立...")}</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">开始 / 耗时</span>
+                <span class="meta-value" id="metaElapsedVal">${formatClock(selected.startedAt)} · <span data-elapsed-for="${escapeHtml(selected.taskId)}">${formatElapsed(selected.startedAt, selected.endedAt)}</span></span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">进程 PID</span>
+                <span class="meta-value" id="metaPidVal">${selected.pid ? escapeHtml(selected.pid) : "-"}</span>
+              </div>
+            </div>
+
+            <div class="banner banner-step" id="stepBannerSlot" style="display:${selected.currentStep ? "block" : "none"}">${selected.currentStep ? `<strong>当前状态：</strong>${escapeHtml(selected.currentStep)}` : ""}</div>
+
+            <div class="banner banner-error" id="errorBannerSlot" style="display:${selected.errorSummary ? "block" : "none"}">${selected.errorSummary ? escapeHtml(selected.errorSummary) : ""}</div>
+
+            <div class="section">
+              <div class="section-head">
+                <span class="section-title">派发指令（Task Spec）</span>
+                <button class="btn btn-sm" id="copyPromptBtn">复制指令</button>
+              </div>
+              <div class="prompt-box" id="promptBox">${escapeHtml(selected.prompt || "(无指令内容)")}</div>
+            </div>
+
+            <div class="section">
+              <div class="section-head">
+                <span class="section-title">执行动态（最新在上）</span>
+              </div>
+              <div class="events-list" id="eventsList">${buildEventsHtml(selected.events)}</div>
+            </div>
+          </section>
+        </div>
+      `;
+
+      const listPane = contentRootEl.querySelector(".list-pane");
+      if (listPane) {
+        listPane.scrollTop = prevListScroll;
+        bindListClicks(listPane);
+      }
+
+      const copyBtn = document.getElementById("copyPromptBtn");
+      if (copyBtn) {
+        copyBtn.addEventListener("click", async () => {
+          try {
+            const current = state.workers.find((w) => w.taskId === state.selectedTaskId);
+            await navigator.clipboard.writeText(current?.prompt || "");
+            showToast("已复制派发指令");
+          } catch {
+            showToast("当前环境不支持剪贴板写入");
+          }
+        });
+      }
+
+      bindActionButtons();
+    }
+
+    // Smooth 1-second local elapsed-time ticker for running tasks
+    setInterval(() => {
+      for (const w of state.workers) {
+        if (w.status !== "running") continue;
+        const text = formatElapsed(w.startedAt, null);
+        document.querySelectorAll(`[data-elapsed-for="${CSS.escape(w.taskId)}"]`).forEach((node) => {
+          node.textContent = text;
+        });
+      }
+    }, 1000);
+
+    const app = new App({ name: "workers", version: "0.1.0" }, {});
+
+    function applyHostContext(ctx) {
+      if (!ctx) return;
+      if (ctx.theme) applyDocumentTheme(ctx.theme);
+      if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+      if (ctx.styles?.css?.fonts) applyHostFonts(ctx.styles.css.fonts);
+    }
+
+    async function callTool(name, args = {}) {
+      if (state.inFlight && name === "app_list_workers") return;
+      state.inFlight = true;
+      try {
+        const res = await app.callServerTool({ name, arguments: args });
+        if (res?.structuredContent) {
+          applySnapshot(res.structuredContent);
+        }
+      } catch (err) {
+        console.error("Tool call failed:", name, err);
+      } finally {
+        state.inFlight = false;
+      }
+    }
+
+    // Register handlers BEFORE connect()
+    app.ontoolinput = () => {};
+    app.ontoolresult = (result) => {
+      if (result?.structuredContent) {
+        applySnapshot(result.structuredContent);
+      }
+    };
+    app.onhostcontextchanged = (ctx) => applyHostContext(ctx);
+
+    refreshBtn.addEventListener("click", () => callTool("app_list_workers"));
+    clearFailedBtn.addEventListener("click", () => callTool("app_clear_failed_workers"));
+
+    await app.connect();
+    applyHostContext(app.getHostContext());
+
+    // Initial pull in case view opened before tool result arrived
+    await callTool("app_list_workers");
+
+    // Live polling every 2s while visible
+    setInterval(() => {
+      if (document.visibilityState === "visible") {
+        callTool("app_list_workers");
+      }
+    }, 2000);
+  </script>
+</body>
+</html>

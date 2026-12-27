@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "workers": {
+      "command": "python",
+      "args": [
+        "${PLUGIN_ROOT}/mcp/workers_server.py",
+        "--state-dir",
+        "${PLUGIN_ROOT}/state/workers"
+      ]
+    }
+  }
+}

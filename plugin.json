@@ -1,0 +1,21 @@
+{
+  "name": "codex-orchestrator",
+  "displayName": "Codex Orchestrator",
+  "description": "PM + Architect + Reviewer workflow for decomposing requirements into atomic tasks, dispatching implementation to Codex CLI, and independently verifying results with a live workers monitor.",
+  "version": "0.2.0",
+  "author": {
+    "name": "Frogcar",
+    "url": "https://github.com/Frogcar"
+  },
+  "homepage": "https://github.com/Frogcar/codex-orchestrator#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Frogcar/codex-orchestrator.git"
+  },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "先了解当前项目结构，我们对齐一下接下来的需求与验收标准",
+    "把刚才确认的方案拆成可派发给 Codex CLI 的原子任务",
+    "审查 Codex CLI 刚刚完成的改动并跑验收检查"
+  ]
+}

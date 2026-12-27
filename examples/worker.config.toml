@@ -1,0 +1,17 @@
+# Example Codex CLI `worker` profile configuration
+#
+# Copy the `[profiles.worker]` section below into your Codex config file:
+#   - macOS / Linux: ~/.codex/config.toml
+#   - Windows:       %USERPROFILE%\.codex\config.toml
+#
+# Then pass `--profile worker` (dispatch.py) or `-Profile worker` (dispatch.ps1)
+# whenever you want to run delegated tasks with this dedicated profile.
+# Note: Without `--profile` / `-Profile`, the dispatcher uses your default Codex CLI config.
+
+[profiles.worker]
+# Run non-interactively so background delegated tasks never block on prompts
+approval_policy = "never"
+
+# Optional: pin a preferred model or reasoning effort for coding workers
+# model = "gpt-5.4"
+# model_reasoning_effort = "high"
