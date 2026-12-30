@@ -8,6 +8,7 @@ import ctypes
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import traceback
@@ -22,6 +23,11 @@ SUPPORTED_PROTOCOL_VERSIONS = {"2025-11-25", "2025-06-18", "2025-03-26", "2024-1
 BASE_DIR = Path(__file__).resolve().parent
 HTML_TEMPLATE_PATH = BASE_DIR / "workers_app.html"
 SDK_PATH = BASE_DIR / "vendor" / "ext-apps-sdk.js"
+COMPLETED_RETENTION_DAYS = 10
+WORKER_SCOPE = (
+    "active, failed, and interrupted Codex CLI tasks, "
+    f"plus tasks completed in the last {COMPLETED_RETENTION_DAYS} days"
+)
 
 # Windows kernel32 constants for instantaneous PID liveness checks
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -77,12 +83,58 @@ def atomic_write_json(path: Path, data: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def load_visible_workers(state_dir: Path) -> dict[str, Any]:
+def derive_project_info(work_dir: str) -> tuple[str, str]:
+    path = work_dir.strip() if isinstance(work_dir, str) else ""
+    if not path:
+        return "__unknown__", "未指定项目"
+
+    normalized = path.replace("\\", "/")
+    key = normalized.rstrip("/")
+    if not key:
+        return "/", path[0]
+    if re.fullmatch(r"[A-Za-z]:/+", normalized):
+        return normalized[:3].lower(), path[:3]
+
+    name = key.rsplit("/", 1)[-1]
+    if os.name == "nt" or re.match(r"^[A-Za-z]:", key):
+        key = key.lower()
+    return key, name
+
+
+def parse_timestamp(value: Any) -> datetime.datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        # Python 3.9/3.10 require a numeric UTC offset. Naive times are local.
+        if value.endswith("Z"):
+            value = value[:-1] + "+00:00"
+        return datetime.datetime.fromisoformat(value).astimezone()
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def completion_time(item: dict[str, Any], fp: Path) -> datetime.datetime | None:
+    for field in ("endedAt", "updatedAt", "startedAt"):
+        timestamp = parse_timestamp(item.get(field))
+        if timestamp is not None:
+            return timestamp
+    try:
+        return datetime.datetime.fromtimestamp(fp.stat().st_mtime).astimezone()
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def load_visible_workers(
+    state_dir: Path,
+    *,
+    now: datetime.datetime | None = None,
+    retention_days: int = COMPLETED_RETENTION_DAYS,
+) -> dict[str, Any]:
     state_dir.mkdir(parents=True, exist_ok=True)
+    now = (now or datetime.datetime.now()).astimezone()
+    retention = datetime.timedelta(days=retention_days)
     workers: list[dict[str, Any]] = []
-    running_count = 0
-    failed_count = 0
-    interrupted_count = 0
+    counts = {"running": 0, "completed": 0, "failed": 0, "interrupted": 0}
 
     for fp in state_dir.glob("*.json"):
         try:
@@ -94,29 +146,35 @@ def load_visible_workers(state_dir: Path) -> dict[str, Any]:
             continue
 
         status = str(item.get("status") or "")
+        if status not in counts:
+            continue
+
+        if status == "completed":
+            completed_at = completion_time(item, fp)
+            if completed_at is not None and now - completed_at > retention:
+                try:
+                    fp.unlink(missing_ok=True)
+                except OSError:
+                    pass  # Retry on the next load, but hide the expired record now.
+                continue
 
         # Detect crashed / killed processes so they never stay stuck as "running"
         if status == "running":
             pid = item.get("pid")
-            started_at = item.get("startedAt") or ""
             pid_dead = False
             if isinstance(pid, int) and pid > 0:
                 if not is_pid_alive(pid):
                     pid_dead = True
             else:
                 # PID still 0 after >15s means startup aborted before recording PID
-                try:
-                    dt = datetime.datetime.fromisoformat(started_at)
-                    age_sec = (datetime.datetime.now().astimezone() - dt).total_seconds()
-                    if age_sec > 15:
-                        pid_dead = True
-                except Exception:
-                    pass
+                started_at = parse_timestamp(item.get("startedAt"))
+                if started_at is not None and now - started_at > datetime.timedelta(seconds=15):
+                    pid_dead = True
 
             if pid_dead:
                 item["status"] = "interrupted"
-                item["endedAt"] = item.get("endedAt") or now_iso()
-                item["updatedAt"] = now_iso()
+                item["updatedAt"] = now.isoformat(timespec="seconds")
+                item["endedAt"] = item.get("endedAt") or item["updatedAt"]
                 item["currentStep"] = "进程已异常中断"
                 if not item.get("errorSummary"):
                     item["errorSummary"] = "检测到 Codex 执行进程已退出且未正常上报完成状态（可能被中断或异常崩溃）。"
@@ -125,7 +183,7 @@ def load_visible_workers(state_dir: Path) -> dict[str, Any]:
                     events = []
                 events.append(
                     {
-                        "time": datetime.datetime.now().strftime("%H:%M:%S"),
+                        "time": now.strftime("%H:%M:%S"),
                         "kind": "error",
                         "summary": "检测到进程已异常中断",
                     }
@@ -137,16 +195,9 @@ def load_visible_workers(state_dir: Path) -> dict[str, Any]:
                     pass
                 status = "interrupted"
 
-        # Hide completed and dismissed tasks per user specification
-        if status in ("completed", "dismissed"):
-            continue
-
-        if status == "running":
-            running_count += 1
-        elif status == "failed":
-            failed_count += 1
-        elif status == "interrupted":
-            interrupted_count += 1
+        counts[status] += 1
+        work_dir = item.get("workDir") or ""
+        project_key, project_name = derive_project_info(work_dir)
 
         workers.append(
             {
@@ -156,7 +207,9 @@ def load_visible_workers(state_dir: Path) -> dict[str, Any]:
                 "mode": item.get("mode") or "write",
                 "sandbox": item.get("sandbox") or "workspace-write",
                 "isResume": bool(item.get("isResume", False)),
-                "workDir": item.get("workDir") or "",
+                "workDir": work_dir,
+                "projectKey": project_key,
+                "projectName": project_name,
                 "profile": item.get("profile") or "default",
                 "sessionId": item.get("sessionId") or "",
                 "pid": item.get("pid") or 0,
@@ -174,22 +227,14 @@ def load_visible_workers(state_dir: Path) -> dict[str, Any]:
         )
 
     # Sort: running first, then newest startedAt first
-    def sort_key(w: dict[str, Any]) -> tuple[int, str]:
-        priority = 0 if w["status"] == "running" else 1
-        return (priority, "")
-
-    workers.sort(key=lambda w: w.get("startedAt") or "", reverse=True)
-    workers.sort(key=lambda w: 0 if w.get("status") == "running" else 1)
+    earliest = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+    workers.sort(key=lambda w: parse_timestamp(w["startedAt"]) or earliest, reverse=True)
+    workers.sort(key=lambda w: w["status"] != "running")
 
     return {
         "workers": workers,
-        "summary": {
-            "total": len(workers),
-            "running": running_count,
-            "failed": failed_count,
-            "interrupted": interrupted_count,
-        },
-        "serverTime": now_iso(),
+        "summary": {"total": len(workers), **counts},
+        "serverTime": now.isoformat(timespec="seconds"),
     }
 
 
@@ -282,7 +327,7 @@ def build_tools_list() -> list[dict[str, Any]]:
         {
             "name": "open_workers",
             "title": "workers",
-            "description": "Open the Codex Workers monitor showing active and failed Codex CLI tasks.",
+            "description": f"Open the Codex Workers monitor showing {WORKER_SCOPE}.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
@@ -300,8 +345,8 @@ def build_tools_list() -> list[dict[str, Any]]:
         },
         {
             "name": "app_list_workers",
-            "title": "List Active Codex Workers",
-            "description": "Return active, failed, and interrupted Codex CLI tasks (excludes completed).",
+            "title": "List Codex Workers",
+            "description": f"Return {WORKER_SCOPE}.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
@@ -311,8 +356,8 @@ def build_tools_list() -> list[dict[str, Any]]:
         },
         {
             "name": "app_dismiss_worker",
-            "title": "Dismiss Failed/Interrupted Worker",
-            "description": "Remove a failed or interrupted worker record from the dashboard.",
+            "title": "Dismiss Completed, Failed, or Interrupted Worker",
+            "description": "Remove a completed, failed, or interrupted worker record from the dashboard.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -394,7 +439,7 @@ def handle_request(req: dict[str, Any], state_dir: Path) -> dict[str, Any] | Non
                         "uri": APP_URI,
                         "name": "workers",
                         "title": "Codex Workers Monitor",
-                        "description": "Live monitor for active and failed Codex CLI worker tasks.",
+                        "description": f"Live monitor for {WORKER_SCOPE}.",
                         "mimeType": APP_MIME,
                         "_meta": {"ui": {"prefersBorder": False}},
                     }
@@ -434,7 +479,7 @@ def handle_request(req: dict[str, Any], state_dir: Path) -> dict[str, Any] | Non
             snapshot = load_visible_workers(state_dir)
             s = snapshot["summary"]
             summary_text = (
-                f"Codex workers: {s['running']} running, "
+                f"Codex workers: {s['running']} running, {s['completed']} completed, "
                 f"{s['failed']} failed, {s['interrupted']} interrupted."
             )
             return ok(

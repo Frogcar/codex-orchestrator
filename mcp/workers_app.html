@@ -26,7 +26,25 @@
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     }
 
+    :root[data-theme="dark"] {
+      --bg-primary: var(--color-background-primary, #191b20);
+      --bg-secondary: var(--color-background-secondary, #22252b);
+      --bg-tertiary: var(--color-background-tertiary, #30343c);
+      --text-primary: var(--color-text-primary, #f1f3f6);
+      --text-secondary: var(--color-text-secondary, #c1c8d3);
+      --text-tertiary: var(--color-text-tertiary, #a1aaba);
+      --border-primary: var(--color-border-primary, #424752);
+      --border-secondary: var(--color-border-secondary, #363b44);
+      --ok-fg: var(--color-text-success, #74df9f);
+      --err-fg: var(--color-text-danger, #ff9898);
+      --warn-fg: var(--color-text-warning, #f6c675);
+      --info-bg: var(--color-background-info, rgba(96, 165, 250, 0.15));
+      --info-fg: var(--color-text-info, #9bc6ff);
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    button:focus-visible { outline: 2px solid var(--info-fg); outline-offset: -2px; }
 
     html, body {
       height: 100%;
@@ -96,6 +114,7 @@
     }
 
     .pill-running { background: var(--ok-bg); color: var(--ok-fg); }
+    .pill-completed { background: var(--info-bg); color: var(--info-fg); }
     .pill-error { background: var(--err-bg); color: var(--err-fg); }
     .pill-muted { background: var(--bg-tertiary); color: var(--text-secondary); }
 
@@ -109,6 +128,10 @@
 
     .dot-pulse {
       animation: pulse 1.6s ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .dot-pulse { animation: none; }
     }
 
     @keyframes pulse {
@@ -155,16 +178,20 @@
     /* Main split layout */
     .main {
       display: grid;
-      grid-template-columns: minmax(250px, 320px) 1fr;
+      grid-template-columns: clamp(280px, 36%, 360px) minmax(0, 1fr);
       flex: 1;
       min-height: 0;
       overflow: hidden;
     }
 
     @media (max-width: 720px) {
+      .topbar { padding: 8px 12px; flex-wrap: wrap; gap: 8px; }
+      .brand { display: contents; }
+      .brand-title { margin-right: auto; }
+      .summary-pills { order: 1; width: 100%; }
       .main {
-        grid-template-columns: 1fr;
-        grid-template-rows: minmax(150px, 38%) 1fr;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: 38% minmax(0, 1fr);
       }
       .list-pane {
         border-right: none !important;
@@ -176,69 +203,99 @@
       border-right: 1px solid var(--border-primary);
       background: var(--bg-secondary);
       overflow-y: auto;
+      overflow-anchor: none;
       padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
     }
 
-    .worker-card {
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border-primary);
-      background: var(--bg-primary);
-      cursor: pointer;
-      transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+    .project-header, .card-toggle, .card-body {
       display: flex;
-      flex-direction: column;
+      align-items: center;
+      background: transparent;
+      border: 0;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      border-radius: 6px;
+      min-width: 0;
+    }
+
+    .project-header {
+      width: 100%;
+      padding: 7px 6px;
       gap: 6px;
     }
 
-    .worker-card:hover {
-      border-color: var(--text-tertiary);
+    .project-header:hover, .card-toggle:hover { background: var(--bg-tertiary); }
+    .chevron { flex: none; color: var(--text-secondary); }
+    [aria-expanded="true"] > .chevron { transform: rotate(90deg); }
+    .project-label { min-width: 0; flex: 1; }
+    .project-name { display: block; font-weight: 600; }
+    .project-path { display: block; font: 11px/1.5 var(--font-mono); color: var(--text-secondary); }
+    .project-counts { display: flex; gap: 4px; }
+    .project-counts .pill { padding: 1px 6px; font-variant-numeric: tabular-nums; }
+    .status-icon { display: inline-flex; width: 10px; justify-content: center; font-weight: 700; }
+
+    .project-children {
+      margin: 2px 0 10px 12px;
+      border-left: 1px solid var(--border-primary);
+      padding-left: 10px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
     }
 
-    .worker-card.selected {
-      border-color: var(--ok-fg);
-      box-shadow: 0 0 0 1px var(--ok-fg);
-    }
-
-    .worker-card.selected.is-error {
-      border-color: var(--err-fg);
-      box-shadow: 0 0 0 1px var(--err-fg);
-    }
-
-    .card-top {
+    .worker-card {
+      --accent: var(--ok-fg);
       display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
+      background: var(--bg-primary);
+      border-radius: 8px;
+      border: 1px solid var(--border-primary);
+      cursor: pointer;
     }
 
-    .card-title {
-      font-weight: 600;
-      font-size: 13px;
-      color: var(--text-primary);
-      word-break: break-word;
+    .worker-card.is-completed { --accent: var(--info-fg); }
+    .worker-card.is-error { --accent: var(--err-fg); }
+    .worker-card:hover { border-color: var(--text-tertiary); }
+    .worker-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+
+    .card-toggle {
+      flex: 0 0 24px;
+      height: 28px;
+      margin: 5px 2px;
+      justify-content: center;
+    }
+
+    .card-body { flex: 1; gap: 6px; padding: 9px 10px 9px 0; }
+    .expanded .card-body { flex-direction: column; align-items: stretch; }
+    .card-title { font-weight: 600; }
+    .expanded .card-title {
+      overflow-wrap: anywhere;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
 
-    .card-meta {
+    .collapsed .card-title { flex: 1; font-weight: 500; }
+    .collapsed .pill { padding: 0; background: transparent; }
+    .card-tags, .card-meta {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: 6px;
+    }
+    .card-tags .pill { padding: 1px 6px; font-size: 11px; }
+    .card-tags .pill-muted { display: block; max-width: 45%; }
+    .card-meta { justify-content: space-between; }
+    .card-meta, .collapsed time {
       font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
       color: var(--text-secondary);
     }
-
-    .card-dir {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--text-tertiary);
+    .truncate, .collapsed .card-title {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -250,10 +307,8 @@
       background: var(--bg-secondary);
       padding: 4px 7px;
       border-radius: 5px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
+    .is-error .card-step { color: var(--err-fg); }
 
     /* Detail pane */
     .detail-pane {
@@ -272,6 +327,9 @@
       gap: 12px;
       flex-wrap: wrap;
     }
+    .detail-heading { flex: 1; min-width: 0; }
+    .badge-row .pill-muted { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .banner-step { overflow-wrap: anywhere; }
 
     .detail-title {
       font-size: 16px;
@@ -470,17 +528,67 @@
           <path d="M 44 79 Q 64 91 84 79" fill="none" stroke="#064E3B" stroke-width="4.5" stroke-linecap="round"/>
         </svg>
         <span class="brand-title">workers</span>
-        <div class="summary-pills" id="summaryPills"></div>
+        <div class="summary-pills" id="summaryPills" role="status"></div>
       </div>
       <div class="actions">
-        <button class="btn btn-danger" id="clearFailedBtn" style="display:none">清除异常</button>
+        <button class="btn btn-danger" id="clearFailedBtn" hidden>清除异常</button>
         <button class="btn" id="refreshBtn">刷新</button>
       </div>
     </header>
 
-    <div id="contentRoot" style="display:flex; flex:1; min-height:0; overflow:hidden;"></div>
+    <div class="empty-state" id="emptyState" role="status">
+      <div class="empty-title" id="emptyTitle">正在加载任务…</div>
+      <div class="empty-desc">任务按项目分类展示，运行中任务默认展开，已完成任务默认收起并保留 10 天。</div>
+    </div>
+    <div class="main" hidden>
+      <aside class="list-pane" aria-label="项目与任务"></aside>
+      <section class="detail-pane" aria-labelledby="detailTitle">
+        <div class="detail-header">
+          <div class="detail-heading">
+            <h1 class="detail-title" id="detailTitle"></h1>
+            <div class="badge-row" id="detailBadgeRow"></div>
+          </div>
+          <div class="actions" id="detailActionsSlot"></div>
+        </div>
+
+        <div class="meta-grid">
+          <div class="meta-item">
+            <span class="meta-label">工作目录</span>
+            <span class="meta-value" id="metaDirVal"></span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Session ID</span>
+            <span class="meta-value" id="metaSessionVal"></span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">开始 / 耗时</span>
+            <span class="meta-value" id="metaElapsedVal"></span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">进程 PID</span>
+            <span class="meta-value" id="metaPidVal"></span>
+          </div>
+        </div>
+
+        <div class="banner banner-step" id="stepBannerSlot" hidden><strong>当前状态：</strong><span id="stepText"></span></div>
+        <div class="banner banner-error" id="errorBannerSlot" hidden></div>
+        <div class="section">
+          <div class="section-head">
+            <span class="section-title">派发指令（Task Spec）</span>
+            <button class="btn btn-sm" id="copyPromptBtn">复制指令</button>
+          </div>
+          <div class="prompt-box" id="promptBox"></div>
+        </div>
+        <div class="section">
+          <div class="section-head">
+            <span class="section-title">执行动态（最新在上）</span>
+          </div>
+          <div class="events-list" id="eventsList"></div>
+        </div>
+      </section>
+    </div>
   </div>
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status"></div>
 
   <script type="module">
 /*__MCP_EXT_APPS_SDK__*/
@@ -495,16 +603,21 @@
 
     const state = {
       workers: [],
-      summary: { total: 0, running: 0, failed: 0, interrupted: 0 },
+      projects: [],
+      projectExpanded: new Map(),
+      cardExpandedOverrides: new Map(),
+      lastKnownStatus: new Map(),
       selectedTaskId: null,
-      renderedTaskId: null,
+      renderedWorker: null,
       lastRenderSignature: null,
-      loading: false,
-      inFlight: false,
+      inFlight: 0,
     };
 
     const summaryPillsEl = document.getElementById("summaryPills");
-    const contentRootEl = document.getElementById("contentRoot");
+    const main = document.querySelector(".main");
+    const listPane = document.querySelector(".list-pane");
+    const detailPane = document.querySelector(".detail-pane");
+    const emptyState = document.getElementById("emptyState");
     const refreshBtn = document.getElementById("refreshBtn");
     const clearFailedBtn = document.getElementById("clearFailedBtn");
     const toastEl = document.getElementById("toast");
@@ -523,355 +636,401 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
 
-    function formatElapsed(startedAt, endedAt) {
-      if (!startedAt) return "-";
-      const startMs = Date.parse(startedAt);
-      if (Number.isNaN(startMs)) return "-";
-      const endMs = endedAt ? Date.parse(endedAt) : Date.now();
-      const totalSec = Math.max(0, Math.floor((endMs - startMs) / 1000));
-      const h = Math.floor(totalSec / 3600);
-      const m = Math.floor((totalSec % 3600) / 60);
-      const s = totalSec % 60;
-      const pad = (n) => String(n).padStart(2, "0");
-      return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+    const pad = (n) => String(n).padStart(2, "0");
+    const fullTime = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "medium", hour12: false });
+
+    function endTime(worker) {
+      return worker.status === "running" ? null : worker.endedAt || worker.updatedAt;
     }
 
-    function formatClock(iso) {
-      if (!iso) return "-";
-      const d = new Date(iso);
-      if (Number.isNaN(d.getTime())) return iso;
-      return d.toLocaleTimeString([], { hour12: false });
+    function formatElapsed(worker) {
+      const start = Date.parse(worker.startedAt);
+      const end = worker.status === "running" ? Date.now() : Date.parse(endTime(worker));
+      if (!Number.isFinite(start) || !Number.isFinite(end)) return "-";
+      const seconds = Math.max(0, Math.floor((end - start) / 1000));
+      const hours = Math.floor(seconds / 3600);
+      const minutes = Math.floor(seconds / 60) % 60;
+      return `${hours ? hours + ":" : ""}${pad(minutes)}:${pad(seconds % 60)}`;
+    }
+
+    function formatClock(date) {
+      const hm = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+      return date.toDateString() === new Date().toDateString()
+        ? `${hm}:${pad(date.getSeconds())}`
+        : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${hm}`;
+    }
+
+    function startTimeHtml(worker) {
+      const date = new Date(worker.startedAt);
+      if (!worker.startedAt || Number.isNaN(date.getTime())) return "-";
+      const full = fullTime.format(date);
+      return `<time datetime="${escapeHtml(worker.startedAt)}" title="${escapeHtml(full)}">${escapeHtml(formatClock(date))}</time>`;
+    }
+
+    function elapsedHtml(worker) {
+      return `<span data-elapsed-for="${escapeHtml(worker.taskId)}">${escapeHtml(formatElapsed(worker))}</span>`;
     }
 
     function statusMeta(status) {
-      if (status === "running") {
-        return { label: "运行中", cls: "pill-running", pulse: true, isError: false };
+      switch (status) {
+        case "running":
+          return { label: "运行中", cls: "pill-running", pulse: true, isError: false };
+        case "completed":
+          return { label: "已完成", cls: "pill-completed", pulse: false, isError: false };
+        case "failed":
+          return { label: "执行失败", cls: "pill-error", pulse: false, isError: true };
+        case "interrupted":
+          return { label: "异常中断", cls: "pill-error", pulse: false, isError: true };
+        default:
+          return { label: "未知状态", cls: "pill-muted", pulse: false, isError: false };
       }
-      if (status === "failed") {
-        return { label: "执行失败", cls: "pill-error", pulse: false, isError: true };
-      }
-      return { label: "异常中断", cls: "pill-error", pulse: false, isError: true };
     }
 
-    function shortDir(path) {
-      if (!path) return "-";
+    function statusPill(status, compact = false, count = null, label = "") {
+      const st = statusMeta(status);
+      const text = count === null ? st.label : `${label || st.label} ${count}`;
+      const icon = compact && !st.pulse
+        ? `<span class="status-icon" aria-hidden="true">${st.isError ? "!" : "✓"}</span>`
+        : `<span class="dot ${st.pulse ? "dot-pulse" : ""}"></span>`;
+      return `<span class="pill ${st.cls}" title="${escapeHtml(text)}" aria-label="${escapeHtml(text)}">${icon}${escapeHtml(compact ? count : text)}</span>`;
+    }
+
+    function countPills({ running, completed, failed = 0, interrupted = 0 }, compact = false) {
+      const errTotal = failed + interrupted;
+      const pills = [];
+      if (running > 0) pills.push(statusPill("running", compact, running));
+      if (completed > 0) pills.push(statusPill("completed", compact, completed));
+      if (errTotal > 0) pills.push(statusPill("failed", compact, errTotal, "失败/中断"));
+      return pills.join("") || '<span class="pill pill-muted">空闲</span>';
+    }
+
+    function projectInfo(worker) {
+      const path = (worker.workDir || "").trim();
+      const normalized = path.replace(/\\/g, "/");
+      const driveRoot = /^[a-z]:\/+$/i.test(normalized);
+      const dir = normalized.replace(/\/+$/, "") || (path ? "/" : "");
+      const key = driveRoot ? normalized.slice(0, 3).toLowerCase()
+        : /^(?:[a-z]:|\/\/)/i.test(dir) ? dir.toLowerCase() : dir;
+      const name = driveRoot ? path.slice(0, 3) : dir.split("/").pop() || path[0];
+      return {
+        key: worker.projectKey || key || "__unknown__",
+        name: worker.projectName || name || "未指定项目",
+        path,
+      };
+    }
+
+    function shortDir(path, depth = 2) {
       const parts = path.replace(/\\/g, "/").replace(/\/+$/, "").split("/");
-      return parts.slice(-2).join("/");
+      return parts.slice(-depth).join("/") || path || "-";
+    }
+
+    function distinguishPaths(projects) {
+      if (projects.length < 2) return;
+      // Include more parents when two projects also share their parent name.
+      const maxDepth = Math.max(2, ...projects.map((p) => p.path.split(/[\\/]/).length));
+      for (let depth = 2; depth <= maxDepth; depth++) {
+        for (const project of projects) project.shortPath = shortDir(project.path, depth);
+        if (new Set(projects.map((p) => p.shortPath)).size === projects.length) break;
+      }
+    }
+
+    function groupProjects(workers) {
+      const groups = new Map();
+      const byName = new Map();
+      for (const worker of workers) {
+        const info = projectInfo(worker);
+        if (!groups.has(info.key)) {
+          groups.set(info.key, {
+            ...info, workers: [], latest: -Infinity,
+            counts: { running: 0, completed: 0, failed: 0, interrupted: 0 },
+          });
+          if (!byName.has(info.name)) byName.set(info.name, []);
+          byName.get(info.name).push(groups.get(info.key));
+        }
+        const group = groups.get(info.key);
+        group.workers.push(worker);
+        group.counts[worker.status]++;
+        const start = Date.parse(worker.startedAt);
+        if (Number.isFinite(start)) group.latest = Math.max(group.latest, start);
+      }
+
+      for (const sameName of byName.values()) distinguishPaths(sameName);
+      const projects = [...groups.values()];
+      for (const project of projects) {
+        project.workers.sort((a, b) =>
+          Number(b.status === "running") - Number(a.status === "running") ||
+          (Date.parse(b.startedAt) || 0) - (Date.parse(a.startedAt) || 0)
+        );
+      }
+      return projects.sort((a, b) =>
+        Number(b.counts.running > 0) - Number(a.counts.running > 0) ||
+        b.latest - a.latest || a.name.localeCompare(b.name, "zh-CN")
+      );
+    }
+
+    function syncExpansion(workers, projects) {
+      const statuses = new Map();
+      for (const { taskId, status } of workers) {
+        if (state.lastKnownStatus.get(taskId) === "running" && status !== "running") {
+          state.cardExpandedOverrides.delete(taskId);
+        }
+        statuses.set(taskId, status);
+      }
+      for (const id of state.cardExpandedOverrides.keys()) {
+        if (!statuses.has(id)) state.cardExpandedOverrides.delete(id);
+      }
+      state.lastKnownStatus = statuses;
+      state.projectExpanded = new Map(projects.map(({ key }) => [key, state.projectExpanded.get(key) ?? true]));
     }
 
     function applySnapshot(data) {
-      if (!data || typeof data !== "object") return;
-      const nextWorkers = Array.isArray(data.workers) ? data.workers : [];
-      const nextSummary = data.summary || {
-        total: nextWorkers.length,
-        running: nextWorkers.filter((w) => w.status === "running").length,
-        failed: nextWorkers.filter((w) => w.status === "failed").length,
-        interrupted: nextWorkers.filter((w) => w.status === "interrupted").length,
-      };
+      if (!Array.isArray(data?.workers)) return;
       if (data.notice) showToast(data.notice);
-
-      let nextSelected = state.selectedTaskId;
-      if (nextWorkers.length === 0) {
-        nextSelected = null;
-      } else if (!nextWorkers.some((w) => w.taskId === nextSelected)) {
-        nextSelected = nextWorkers[0].taskId;
+      const { workers, summary } = data;
+      // Ignore serverTime. Local interactions update the list independently.
+      const signature = JSON.stringify([workers, summary]);
+      if (state.lastRenderSignature === signature) return;
+      state.workers = workers;
+      state.projects = groupProjects(workers);
+      syncExpansion(workers, state.projects);
+      if (!state.lastKnownStatus.has(state.selectedTaskId)) {
+        state.selectedTaskId = state.projects[0]?.workers[0].taskId ?? null;
       }
 
-      const nextSig = JSON.stringify({ workers: nextWorkers, selected: nextSelected });
-      if (nextSig === state.lastRenderSignature) {
-        return;
+      let counts = summary;
+      if (summary?.completed == null) {
+        counts = { running: 0, completed: 0, failed: 0, interrupted: 0 };
+        for (const worker of workers) counts[worker.status]++;
       }
-
-      state.workers = nextWorkers;
-      state.summary = nextSummary;
-      state.selectedTaskId = nextSelected;
-      state.lastRenderSignature = nextSig;
-      render();
+      summaryPillsEl.innerHTML = countPills(counts);
+      clearFailedBtn.hidden = !counts.failed && !counts.interrupted;
+      main.hidden = workers.length === 0;
+      emptyState.hidden = !main.hidden;
+      document.getElementById("emptyTitle").textContent = "当前没有任务记录";
+      renderList();
+      renderDetail();
+      state.lastRenderSignature = signature;
     }
 
-    function buildListHtml(selectedId) {
-      return state.workers
-        .map((w) => {
-          const st = statusMeta(w.status);
-          const selCls = w.taskId === selectedId ? "selected" : "";
-          const errCls = st.isError ? "is-error" : "";
-          return `
-            <div class="worker-card ${selCls} ${errCls}" data-task-id="${escapeHtml(w.taskId)}">
-              <div class="card-top">
-                <div class="card-title">${escapeHtml(w.title)}</div>
-                <span class="pill ${st.cls}">
-                  <span class="dot ${st.pulse ? "dot-pulse" : ""}"></span>${st.label}
-                </span>
-              </div>
-              <div class="card-meta">
-                <span class="card-dir" title="${escapeHtml(w.workDir)}">${escapeHtml(shortDir(w.workDir))}</span>
-                <span data-elapsed-for="${escapeHtml(w.taskId)}">${formatElapsed(w.startedAt, w.endedAt)}</span>
-              </div>
-              ${w.currentStep ? `<div class="card-step" title="${escapeHtml(w.currentStep)}">${escapeHtml(w.currentStep)}</div>` : ""}
-            </div>
-          `;
-        })
-        .join("");
+    const chevron = `<svg class="chevron" width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+
+    function isCardExpanded(worker) {
+      return state.cardExpandedOverrides.get(worker.taskId) ?? (worker.status === "running");
     }
 
-    function buildEventsHtml(events) {
-      return (events || []).length
-        ? [...events]
-            .reverse()
-            .map(
-              (ev) => `
-              <div class="event-row kind-${escapeHtml(ev.kind || "info")}">
-                <span class="event-time">${escapeHtml(ev.time || "")}</span>
-                <span class="event-text">${escapeHtml(ev.summary || "")}</span>
-              </div>
-            `
-            )
-            .join("")
-        : `<div style="color:var(--text-tertiary);font-size:12px;">暂无事件记录</div>`;
-    }
-
-    function buildDetailBadgesHtml(selected) {
-      const st = statusMeta(selected.status);
-      return `
-        <span class="pill ${st.cls}">
-          <span class="dot ${st.pulse ? "dot-pulse" : ""}"></span>${st.label}
+    function buildCardHtml(worker) {
+      const expanded = isCardExpanded(worker);
+      const selected = worker.taskId === state.selectedTaskId;
+      const st = statusMeta(worker.status);
+      const accent = st.isError ? "is-error" : worker.status === "completed" ? "is-completed" : "";
+      const title = `<span class="card-title" title="${escapeHtml(worker.title)}">${escapeHtml(worker.title)}</span>`;
+      const step = (st.isError && worker.errorSummary) || worker.currentStep;
+      const mode = escapeHtml(worker.mode || worker.sandbox || "-");
+      const profile = escapeHtml(worker.profile || "default");
+      const body = expanded ? `
+        <span class="card-tags">
+          ${statusPill(worker.status)}
+          <span class="pill pill-muted truncate" title="${mode}">${mode}</span>
+          <span class="pill pill-muted truncate" title="profile: ${profile}">${profile}</span>
         </span>
-        <span class="pill pill-muted">${escapeHtml(selected.sandbox || selected.mode)}</span>
-        ${selected.isResume ? `<span class="pill pill-muted">续聊返工</span>` : `<span class="pill pill-muted">新任务</span>`}
-        <span class="pill pill-muted">profile: ${escapeHtml(selected.profile)}</span>
-      `;
+        ${title}
+        <span class="card-meta">${startTimeHtml(worker)}${elapsedHtml(worker)}</span>
+        ${step ? `<span class="card-step truncate" title="${escapeHtml(step)}">${escapeHtml(step)}</span>` : ""}
+      ` : `${statusPill(worker.status, true)}${title}${startTimeHtml(worker)}`;
+      return `
+        <div class="worker-card ${expanded ? "expanded" : "collapsed"} ${selected ? "selected" : ""} ${accent}" data-task-id="${escapeHtml(worker.taskId)}">
+          <button class="card-toggle" aria-expanded="${expanded}" aria-label="${expanded ? "收起" : "展开"}任务 ${escapeHtml(worker.title)}">${chevron}</button>
+          <button class="card-body" aria-current="${selected}">${body}</button>
+        </div>`;
     }
 
-    function buildActionBtnHtml(selected) {
-      return selected.status === "running"
-        ? `<button class="btn btn-danger btn-sm" id="stopTaskBtn" data-id="${escapeHtml(selected.taskId)}">终止任务</button>`
-        : `<button class="btn btn-danger btn-sm" id="dismissTaskBtn" data-id="${escapeHtml(selected.taskId)}">清除记录</button>`;
+    function buildProjectHtml(project) {
+      const expanded = state.projectExpanded.get(project.key);
+      return `
+        <section class="project">
+          <button class="project-header" data-project-key="${escapeHtml(project.key)}" title="${escapeHtml(project.path)}" aria-expanded="${expanded}">
+            ${chevron}
+            <span class="project-label">
+              <span class="project-name truncate">${escapeHtml(project.name)}</span>
+              ${project.shortPath ? `<span class="project-path truncate">${escapeHtml(project.shortPath)}</span>` : ""}
+            </span>
+            <span class="project-counts">${countPills(project.counts, true)}</span>
+          </button>
+          ${expanded ? `<div class="project-children">${project.workers.map(buildCardHtml).join("")}</div>` : ""}
+        </section>`;
     }
 
-    function bindListClicks(listPane) {
-      listPane.querySelectorAll(".worker-card").forEach((el) => {
-        el.addEventListener("click", () => {
-          const nextId = el.getAttribute("data-task-id");
-          if (nextId === state.selectedTaskId) return;
-          state.selectedTaskId = nextId;
-          state.lastRenderSignature = JSON.stringify({ workers: state.workers, selected: state.selectedTaskId });
-          render();
-        });
-      });
+    function renderList() {
+      const scroll = listPane.scrollTop;
+      const focus = document.activeElement;
+      let selector;
+      if (listPane.contains(focus)) {
+        const card = focus.closest(".worker-card");
+        if (card) {
+          const target = focus.matches(".card-toggle") ? ".card-toggle" : ".card-body";
+          selector = `[data-task-id="${CSS.escape(card.dataset.taskId)}"] ${target}`;
+        } else if (focus.matches(".project-header")) {
+          selector = `[data-project-key="${CSS.escape(focus.dataset.projectKey)}"]`;
+        }
+      }
+      listPane.innerHTML = state.projects.map(buildProjectHtml).join("");
+      listPane.scrollTop = scroll;
+      if (selector) listPane.querySelector(selector)?.focus({ preventScroll: true });
     }
 
-    function bindActionButtons() {
-      const dismissBtn = document.getElementById("dismissTaskBtn");
-      if (dismissBtn) {
-        dismissBtn.addEventListener("click", async () => {
-          const id = dismissBtn.getAttribute("data-id");
-          dismissBtn.disabled = true;
-          await callTool("app_dismiss_worker", { taskId: id });
-        });
-      }
-
-      const stopBtn = document.getElementById("stopTaskBtn");
-      if (stopBtn) {
-        stopBtn.addEventListener("click", async () => {
-          const id = stopBtn.getAttribute("data-id");
-          stopBtn.disabled = true;
-          await callTool("app_stop_worker", { taskId: id });
-        });
-      }
-    }
-
-    function render() {
-      const { running, failed, interrupted } = state.summary;
-      const errTotal = (failed || 0) + (interrupted || 0);
-
-      const pills = [];
-      if (running > 0) {
-        pills.push(`<span class="pill pill-running"><span class="dot dot-pulse"></span>运行中 ${running}</span>`);
-      }
-      if (errTotal > 0) {
-        pills.push(`<span class="pill pill-error"><span class="dot"></span>失败/中断 ${errTotal}</span>`);
-      }
-      if (running === 0 && errTotal === 0) {
-        pills.push(`<span class="pill pill-muted">空闲</span>`);
-      }
-      summaryPillsEl.innerHTML = pills.join("");
-      clearFailedBtn.style.display = errTotal > 0 ? "inline-flex" : "none";
-
-      if (state.workers.length === 0) {
-        state.renderedTaskId = null;
-        contentRootEl.innerHTML = `
-          <div class="empty-state">
-            <div class="empty-title">当前没有活跃的 Codex 任务</div>
-            <div class="empty-desc">
-              分派给 Codex CLI 的任务会在这里实时展示执行状态与派发指令；正常完成的任务会自动隐藏，仅保留运行中及失败/异常中断的记录。
-            </div>
-          </div>
-        `;
+    listPane.addEventListener("click", (event) => {
+      const header = event.target.closest(".project-header");
+      if (header) {
+        const key = header.dataset.projectKey;
+        state.projectExpanded.set(key, !state.projectExpanded.get(key));
+        renderList();
         return;
       }
 
-      const selected = state.workers.find((w) => w.taskId === state.selectedTaskId) || state.workers[0];
-      const existingListPane = contentRootEl.querySelector(".list-pane");
-      const prevListScroll = existingListPane ? existingListPane.scrollTop : 0;
-
-      // Incremental in-place update when staying on the same task:
-      // preserves detail pane scroll, prompt box scroll & text selection!
-      if (state.renderedTaskId === selected.taskId && contentRootEl.querySelector(".detail-pane")) {
-        if (existingListPane) {
-          existingListPane.innerHTML = buildListHtml(selected.taskId);
-          existingListPane.scrollTop = prevListScroll;
-          bindListClicks(existingListPane);
+      const card = event.target.closest(".worker-card");
+      if (!card) return;
+      const id = card.dataset.taskId;
+      const expanded = card.classList.contains("expanded");
+      if (event.target.closest(".card-toggle")) {
+        event.stopPropagation();
+        state.cardExpandedOverrides.set(id, !expanded);
+      } else {
+        const wasSelected = id === state.selectedTaskId;
+        if (!expanded || wasSelected) state.cardExpandedOverrides.set(id, !expanded);
+        if (!wasSelected) {
+          state.selectedTaskId = id;
+          renderDetail();
         }
+      }
+      renderList();
+    });
 
-        const badgeRow = document.getElementById("detailBadgeRow");
-        if (badgeRow) badgeRow.innerHTML = buildDetailBadgesHtml(selected);
+    function buildDetailBadgesHtml(worker) {
+      return `
+        ${statusPill(worker.status)}
+        <span class="pill pill-muted">${escapeHtml(worker.sandbox || worker.mode)}</span>
+        <span class="pill pill-muted">${worker.isResume ? "续聊返工" : "新任务"}</span>
+        <span class="pill pill-muted">profile: ${escapeHtml(worker.profile || "default")}</span>`;
+    }
 
-        const actionsSlot = document.getElementById("detailActionsSlot");
-        if (actionsSlot) {
-          actionsSlot.innerHTML = buildActionBtnHtml(selected);
-          bindActionButtons();
-        }
+    function buildActionBtnHtml(worker) {
+      const id = escapeHtml(worker.taskId);
+      if (worker.status === "running") {
+        return `<button class="btn btn-danger btn-sm" id="stopTaskBtn" data-id="${id}">终止任务</button>`;
+      }
+      const style = worker.status === "completed" ? "btn btn-sm" : "btn btn-danger btn-sm";
+      return `<button class="${style}" id="dismissTaskBtn" data-id="${id}">清除记录</button>`;
+    }
 
-        const sessionVal = document.getElementById("metaSessionVal");
-        if (sessionVal) {
-          sessionVal.textContent = selected.sessionId || "等待建立...";
-          sessionVal.title = selected.sessionId || "等待建立";
-        }
+    function updateText(id, value) {
+      const element = document.getElementById(id);
+      // Use textContent for plain text so polling leaves unchanged text nodes intact.
+      if (element.textContent !== value) element.textContent = value;
+      return element;
+    }
 
-        const pidVal = document.getElementById("metaPidVal");
-        if (pidVal) pidVal.textContent = selected.pid ? String(selected.pid) : "-";
-
-        const elapsedVal = document.getElementById("metaElapsedVal");
-        if (elapsedVal) {
-          elapsedVal.innerHTML = `${formatClock(selected.startedAt)} · <span data-elapsed-for="${escapeHtml(selected.taskId)}">${formatElapsed(selected.startedAt, selected.endedAt)}</span>`;
-        }
-
-        const stepBanner = document.getElementById("stepBannerSlot");
-        if (stepBanner) {
-          if (selected.currentStep) {
-            stepBanner.style.display = "block";
-            stepBanner.innerHTML = `<strong>当前状态：</strong>${escapeHtml(selected.currentStep)}`;
-          } else {
-            stepBanner.style.display = "none";
-            stepBanner.innerHTML = "";
-          }
-        }
-
-        const errBanner = document.getElementById("errorBannerSlot");
-        if (errBanner) {
-          if (selected.errorSummary) {
-            errBanner.style.display = "block";
-            errBanner.textContent = selected.errorSummary;
-          } else {
-            errBanner.style.display = "none";
-            errBanner.textContent = "";
-          }
-        }
-
-        const promptBox = document.getElementById("promptBox");
-        const nextPromptText = selected.prompt || "(无指令内容)";
-        if (promptBox && promptBox.textContent !== nextPromptText) {
-          const prevPromptScroll = promptBox.scrollTop;
-          promptBox.textContent = nextPromptText;
-          promptBox.scrollTop = prevPromptScroll;
-        }
-
-        const eventsList = document.getElementById("eventsList");
-        if (eventsList) {
-          const prevEventsScroll = eventsList.scrollTop;
-          eventsList.innerHTML = buildEventsHtml(selected.events);
-          eventsList.scrollTop = prevEventsScroll;
-        }
+    function renderEvents(events, previous) {
+      const list = document.getElementById("eventsList");
+      const scroll = previous ? list.scrollTop : 0;
+      if (!events.length) {
+        updateText("eventsList", "暂无事件记录");
         return;
       }
 
-      // Full render when switching task or entering from empty state
-      state.renderedTaskId = selected.taskId;
-      contentRootEl.innerHTML = `
-        <div class="main">
-          <aside class="list-pane">${buildListHtml(selected.taskId)}</aside>
-          <section class="detail-pane">
-            <div class="detail-header">
-              <div style="min-width:0;flex:1;">
-                <div class="detail-title">${escapeHtml(selected.title)}</div>
-                <div class="badge-row" id="detailBadgeRow">${buildDetailBadgesHtml(selected)}</div>
-              </div>
-              <div class="actions" id="detailActionsSlot">${buildActionBtnHtml(selected)}</div>
-            </div>
-
-            <div class="meta-grid">
-              <div class="meta-item">
-                <span class="meta-label">工作目录</span>
-                <span class="meta-value" title="${escapeHtml(selected.workDir)}">${escapeHtml(selected.workDir || "-")}</span>
-              </div>
-              <div class="meta-item">
-                <span class="meta-label">Session ID</span>
-                <span class="meta-value" id="metaSessionVal" title="${escapeHtml(selected.sessionId || "等待建立")}">${escapeHtml(selected.sessionId || "等待建立...")}</span>
-              </div>
-              <div class="meta-item">
-                <span class="meta-label">开始 / 耗时</span>
-                <span class="meta-value" id="metaElapsedVal">${formatClock(selected.startedAt)} · <span data-elapsed-for="${escapeHtml(selected.taskId)}">${formatElapsed(selected.startedAt, selected.endedAt)}</span></span>
-              </div>
-              <div class="meta-item">
-                <span class="meta-label">进程 PID</span>
-                <span class="meta-value" id="metaPidVal">${selected.pid ? escapeHtml(selected.pid) : "-"}</span>
-              </div>
-            </div>
-
-            <div class="banner banner-step" id="stepBannerSlot" style="display:${selected.currentStep ? "block" : "none"}">${selected.currentStep ? `<strong>当前状态：</strong>${escapeHtml(selected.currentStep)}` : ""}</div>
-
-            <div class="banner banner-error" id="errorBannerSlot" style="display:${selected.errorSummary ? "block" : "none"}">${selected.errorSummary ? escapeHtml(selected.errorSummary) : ""}</div>
-
-            <div class="section">
-              <div class="section-head">
-                <span class="section-title">派发指令（Task Spec）</span>
-                <button class="btn btn-sm" id="copyPromptBtn">复制指令</button>
-              </div>
-              <div class="prompt-box" id="promptBox">${escapeHtml(selected.prompt || "(无指令内容)")}</div>
-            </div>
-
-            <div class="section">
-              <div class="section-head">
-                <span class="section-title">执行动态（最新在上）</span>
-              </div>
-              <div class="events-list" id="eventsList">${buildEventsHtml(selected.events)}</div>
-            </div>
-          </section>
-        </div>
-      `;
-
-      const listPane = contentRootEl.querySelector(".list-pane");
-      if (listPane) {
-        listPane.scrollTop = prevListScroll;
-        bindListClicks(listPane);
+      // The server appends events and drops the oldest entries. Reuse overlapping rows.
+      if (!previous?.length) list.replaceChildren();
+      const oldKeys = (previous || []).map((event) => JSON.stringify(event));
+      const newKeys = events.map((event) => JSON.stringify(event));
+      let overlap = Math.min(oldKeys.length, events.length);
+      while (overlap && !oldKeys.slice(-overlap).every((key, i) => key === newKeys[i])) overlap--;
+      while (list.childElementCount > overlap) list.lastElementChild.remove();
+      for (const ev of events.slice(overlap)) {
+        list.insertAdjacentHTML("afterbegin", `<div class="event-row kind-${escapeHtml(ev.kind || "info")}">
+            <span class="event-time">${escapeHtml(ev.time)}</span>
+            <span class="event-text">${escapeHtml(ev.summary)}</span>
+          </div>`);
       }
-
-      const copyBtn = document.getElementById("copyPromptBtn");
-      if (copyBtn) {
-        copyBtn.addEventListener("click", async () => {
-          try {
-            const current = state.workers.find((w) => w.taskId === state.selectedTaskId);
-            await navigator.clipboard.writeText(current?.prompt || "");
-            showToast("已复制派发指令");
-          } catch {
-            showToast("当前环境不支持剪贴板写入");
-          }
-        });
-      }
-
-      bindActionButtons();
+      list.scrollTop = scroll;
     }
 
-    // Smooth 1-second local elapsed-time ticker for running tasks
+    function renderDetail() {
+      const worker = state.workers.find((w) => w.taskId === state.selectedTaskId);
+      const previous = state.renderedWorker;
+      state.renderedWorker = worker;
+      if (!worker) {
+        const fields = ".detail-title, .badge-row, .actions, .meta-value, #stepText, #errorBannerSlot, .prompt-box, .events-list";
+        for (const element of detailPane.querySelectorAll(fields)) {
+          element.replaceChildren();
+          element.removeAttribute("title");
+        }
+        return;
+      }
+      const sameTask = previous?.taskId === worker.taskId;
+      const scroll = sameTask ? detailPane.scrollTop : 0;
+      const promptBox = document.getElementById("promptBox");
+      const promptScroll = sameTask ? promptBox.scrollTop : 0;
+
+      updateText("detailTitle", worker.title);
+      const badges = buildDetailBadgesHtml(worker);
+      if (!sameTask || badges !== buildDetailBadgesHtml(previous)) {
+        document.getElementById("detailBadgeRow").innerHTML = badges;
+      }
+      if (!sameTask || previous.status !== worker.status) {
+        document.getElementById("detailActionsSlot").innerHTML = buildActionBtnHtml(worker);
+      }
+      updateText("metaDirVal", worker.workDir || "-").title = worker.workDir || "-";
+      updateText("metaSessionVal", worker.sessionId || "等待建立...").title = worker.sessionId || "等待建立";
+      updateText("metaPidVal", worker.pid ? String(worker.pid) : "-");
+      if (!sameTask || previous.startedAt !== worker.startedAt || endTime(previous) !== endTime(worker)) {
+        document.getElementById("metaElapsedVal").innerHTML = `${startTimeHtml(worker)} · ${elapsedHtml(worker)}`;
+      }
+      document.getElementById("stepBannerSlot").hidden = !worker.currentStep;
+      updateText("stepText", worker.currentStep || "");
+      updateText("errorBannerSlot", worker.errorSummary || "").hidden = !worker.errorSummary;
+      updateText("promptBox", worker.prompt || "(无指令内容)");
+      renderEvents(worker.events || [], sameTask ? previous.events : null);
+      promptBox.scrollTop = promptScroll;
+      detailPane.scrollTop = scroll;
+    }
+
+    document.getElementById("detailActionsSlot").addEventListener("click", async (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      button.disabled = true;
+      const tool = button.id === "stopTaskBtn" ? "app_stop_worker" : "app_dismiss_worker";
+      await callTool(tool, { taskId: button.dataset.id });
+      button.disabled = false;
+    });
+
+    document.getElementById("copyPromptBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(state.renderedWorker?.prompt || "");
+        showToast("已复制派发指令");
+      } catch {
+        showToast("当前环境不支持剪贴板写入");
+      }
+    });
+
+    let today = new Date().toDateString();
     setInterval(() => {
-      for (const w of state.workers) {
-        if (w.status !== "running") continue;
-        const text = formatElapsed(w.startedAt, null);
-        document.querySelectorAll(`[data-elapsed-for="${CSS.escape(w.taskId)}"]`).forEach((node) => {
-          node.textContent = text;
+      const day = new Date().toDateString();
+      if (today !== day) {
+        today = day;
+        document.querySelectorAll("time[datetime]").forEach((node) => {
+          node.textContent = formatClock(new Date(node.dateTime));
+        });
+      }
+      for (const worker of state.workers) {
+        if (worker.status !== "running") continue;
+        const text = formatElapsed(worker);
+        document.querySelectorAll(`[data-elapsed-for="${CSS.escape(worker.taskId)}"]`).forEach((node) => {
+          if (node.textContent !== text) node.textContent = text;
         });
       }
     }, 1000);
@@ -887,7 +1046,7 @@
 
     async function callTool(name, args = {}) {
       if (state.inFlight && name === "app_list_workers") return;
-      state.inFlight = true;
+      state.inFlight++;
       try {
         const res = await app.callServerTool({ name, arguments: args });
         if (res?.structuredContent) {
@@ -895,8 +1054,12 @@
         }
       } catch (err) {
         console.error("Tool call failed:", name, err);
+        if (state.lastRenderSignature === null) {
+          document.getElementById("emptyTitle").textContent = "任务加载失败，请刷新重试";
+        }
+        showToast("操作失败，请重试");
       } finally {
-        state.inFlight = false;
+        state.inFlight--;
       }
     }
 
